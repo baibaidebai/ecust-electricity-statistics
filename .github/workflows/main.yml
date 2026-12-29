@@ -1,13 +1,21 @@
 name: AutoRecord
 on:
   workflow_dispatch:
+  # 更新工作流时立即验证一次，采集产生的 data.js 提交不会再次触发。
+  push:
+    branches: [main]
+    paths: [.github/workflows/main.yml]
   schedule:
-    - cron: "30 */4 * * *"
+    - cron: "17 */4 * * *"
+concurrency:
+  group: autorecord-${{ github.ref }}
+  cancel-in-progress: false
 permissions:
   contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@v3
@@ -31,14 +39,14 @@ jobs:
           TELEGRAM_USER_IDS: ${{ secrets.TELEGRAM_USER_IDS }}
         run: |
           python main.py
-      - name: git config
+      - name: Save readings
         run: |-
-          git config --global user.name "Github Actions"
-          git config --global user.email "actions@gmail.com"
-      - name: Push
-        run: |-
-          git diff
-          git add -A
-          git status
+          git add -- data.js
+          if git diff --cached --quiet -- data.js; then
+            echo "data.js 无变化，跳过提交。"
+            exit 0
+          fi
+          git config user.name "Github Actions"
+          git config user.email "actions@gmail.com"
           git commit -m "update by github actions"
           git push
